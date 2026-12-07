@@ -1,0 +1,16 @@
+
+[Unit]
+Description=Flask Backend Application
+After=network.target
+
+[Service]
+Type=simple
+User=jenkins
+WorkingDirectory=/opt/apps/flask_app
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/apps/flask_app/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5000 app:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

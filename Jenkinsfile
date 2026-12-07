@@ -2,32 +2,21 @@
 pipeline {
     agent any
 
-    triggers {
-        githubPush()
-    }
-
     options {
         timestamps()
-        skipDefaultCheckout(true)
-    }
-
-    environment {
-        DEPLOY_DIR = '/opt/apps/flask_app'
-        SERVICE_NAME = 'flask-app'
     }
 
     stages {
 
-        stage('Checkout Code') {
+        stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        stage('Install Python Dependencies') {
+        stage('Install Dependencies') {
             steps {
                 sh '''
-                    python3 --version
                     python3 -m venv .venv
                     .venv/bin/pip install --upgrade pip
                     .venv/bin/pip install -r requirements.txt
@@ -35,47 +24,38 @@ pipeline {
             }
         }
 
-        stage('Test Flask Application') {
+        stage('Unit Tests') {
             steps {
                 sh '''
-                    python3 -m compileall -q .
-                    test -f app.py
-                    grep -q "gunicorn" requirements.txt
+                    .venv/bin/python -m pytest -v
                 '''
             }
         }
 
-        stage('Deploy Flask Application') {
+        stage('Deploy Flask') {
             steps {
                 sh '''
                     rsync -a --delete \
                       --exclude='.git' \
                       --exclude='.venv' \
                       --exclude='venv' \
-                      ./ "$DEPLOY_DIR/"
+                      ./ /opt/apps/flask_app/
 
-                    python3 -m venv "$DEPLOY_DIR/venv"
+                    python3 -m venv /opt/apps/flask_app/venv
 
-                    "$DEPLOY_DIR/venv/bin/pip" install \
-                      --no-cache-dir -r "$DEPLOY_DIR/requirements.txt"
+                    /opt/apps/flask_app/venv/bin/pip install \
+                      -r /opt/apps/flask_app/requirements.txt
 
-                    sudo -n /usr/bin/systemctl restart "$SERVICE_NAME"
+                    sudo -n /usr/bin/systemctl restart flask-app
                 '''
             }
         }
 
-        stage('Verify Flask Deployment') {
+        stage('Health Check') {
             steps {
                 sh '''
-                    for i in $(seq 1 15); do
-                        if curl -fsS http://127.0.0.1:5000/health; then
-                            exit 0
-                        fi
-                        sleep 2
-                    done
-
-                    echo "Flask health check failed"
-                    exit 1
+                    sleep 3
+                    curl --fail http://127.0.0.1:5000/health
                 '''
             }
         }
@@ -83,11 +63,11 @@ pipeline {
 
     post {
         success {
-            echo 'Flask application deployed successfully!'
+            echo 'Flask deployment successful!'
         }
 
         failure {
-            echo 'Flask deployment failed. Check the console output.'
+            echo 'Flask deployment failed!'
         }
     }
 }
